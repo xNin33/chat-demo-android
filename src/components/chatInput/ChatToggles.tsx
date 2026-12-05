@@ -1,6 +1,5 @@
 import clsx from 'clsx'
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { getChatConnection, setSearch, setThinking, useSettings } from '../../services/settings.js'
 import { IconGlobeLanguageOutline14, IconThinkOutline14 } from '../base/icons.js'
@@ -13,7 +12,6 @@ const keepFocus = (event: MouseEvent) => event.preventDefault()
 
 export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean }) => {
   const t = useTranslate()
-  const isMobile = useIsMobile()
   const native = useSettings((state) => state.apiMode === 'native')
   const thinking = useSettings((state) => state.thinking)
   const searchAvailable = useSettings(
@@ -27,10 +25,6 @@ export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean 
     if (!group) {
       return
     }
-    group.classList.remove(styles.collapsedToggles)
-    if (isMobile) {
-      return
-    }
     const update = () => {
       group.classList.remove(styles.collapsedToggles)
       group.classList.toggle(styles.collapsedToggles, group.scrollWidth > group.clientWidth)
@@ -39,7 +33,7 @@ export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean 
     const observer = new ResizeObserver(update)
     observer.observe(group)
     return () => observer.disconnect()
-  }, [isMobile, native, t])
+  }, [native, t])
 
   return (
     <div ref={ref} className={styles.toggles}>

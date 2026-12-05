@@ -25,10 +25,6 @@
   cursor: auto;
 }
 
-.wrapper[data-island][data-exiting] {
-  pointer-events: none;
-}
-
 .islandHeader {
   display: flex;
   flex: none;
@@ -396,7 +392,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 31px;
+  height: 34px;
   padding: 0 12px;
   border-radius: 18px;
   border: 1px solid var(--dsw-alias-border-l2);
@@ -438,27 +434,6 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
-}
-
-@media not all and (min-width: 768px) {
-  .functionRow {
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px;
-  }
-
-  .toggles {
-    flex: 1 0 max-content;
-    max-width: 100%;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-
-  .toggle {
-    height: 30px;
-    padding-inline: 7px;
-    font-size: 12px;
-  }
 }
 
 .sendButton {

@@ -328,7 +328,8 @@
   width: var(--mobile-sider-width);
   /* 抽屉压在会话下面，以 30% 的位移做视差，跟随会话一起滑入。 */
   translate: calc((var(--mobile-sider-progress) - 1) * var(--mobile-sider-width) * 0.3) 0;
-  transition: translate var(--mobile-sider-release);
+  filter: brightness(calc(0.94 + 0.06 * var(--mobile-sider-progress)));
+  transition: translate var(--mobile-sider-release), filter var(--mobile-sider-release);
 }
 
 .drawerMask {

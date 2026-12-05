@@ -248,7 +248,6 @@ const Input = ({ sessionId, composerRef, messageComposer, onCloseMessageComposer
           }
         }}
       >
-        {/* 标题栏只在编辑和选择文本期间存在；点击收起时随模式一起立即移除，不等收起动画。 */}
         {panel && (
           <header className={styles.islandHeader}>
             {panel.kind === 'text' && <span className={styles.grabber} aria-hidden />}
