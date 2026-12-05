@@ -11,3 +11,4 @@ build/
 !.env.development
 attachments/
 tmp/
+mobile/android/

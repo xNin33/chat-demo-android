@@ -1,5 +1,7 @@
 # chat-demo
 
+Android 版使用 Capacitor 打包现有移动端界面。在最近一次成功构建的 Artifacts 中下载 `chat-demo-android`，解压后在手机上安装 `app-debug.apk`。[Android 构建记录](https://github.com/xNin33/chat-demo-android/actions/workflows/android.yml)
+
 [English](README.md) | 简体中文
 
 基于 DeepSeek API 的本地聊天应用。浏览器直接请求 DeepSeek API。Node.js 本地服务托管前端，并将桌面端的附件原件保存在 `attachments/`。

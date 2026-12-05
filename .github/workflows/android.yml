@@ -1,0 +1,43 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build bundled web app
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Package Android app
+        working-directory: mobile
+        run: |
+          npm ci
+          npx --no-install cap add android
+          mkdir -p android/app/src/debug
+          cp AndroidManifest.xml android/app/src/debug/AndroidManifest.xml
+          bash android/gradlew -p android :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chat-demo-android
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

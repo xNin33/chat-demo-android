@@ -1,5 +1,7 @@
 # chat-demo
 
+This Android edition packages the mobile chat UI with Capacitor. Download the debug APK from the latest successful [Android build](https://github.com/xNin33/chat-demo-android/actions/workflows/android.yml). Unzip the artifact and install `app-debug.apk` on the phone.
+
 English | [简体中文](README.zh-CN.md)
 
 A local chat app powered by the DeepSeek API. The browser calls DeepSeek directly. A local Node.js service serves the app and stores desktop attachment originals in `attachments/`.
