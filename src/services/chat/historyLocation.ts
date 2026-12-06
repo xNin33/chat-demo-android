@@ -215,7 +215,7 @@ const restoreExistingHistory = async ({ directory, archive }: ExistingHistory) =
     await withLocationLock(async () => {
       restoringHistory = true
       try {
-        await importHistory(await archive.getFile(), location)
+        await importHistory(await archive.getFile(), { location })
         window.clearTimeout(timer)
         timer = undefined
         set({ location, needsPermission: false, pendingRestore: null, open: false, failed: false })

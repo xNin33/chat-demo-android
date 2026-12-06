@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../../utils/abort.js'
 import { isWebUrl } from '../../utils/url.js'
 import { ApiError, request } from './client.js'
 import type { ApiConnection } from './config.js'
@@ -55,7 +56,7 @@ export const runWebSearch = async (
     }
     return { query, results }
   } catch (error) {
-    signal.throwIfAborted()
+    throwIfAborted(signal)
     if (search.deepseek && error instanceof ApiError && error.status === 402) {
       throw new ApiError('http', { key: 'apiSearchInsufficientBalance' }, error.status)
     }

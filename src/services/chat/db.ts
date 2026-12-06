@@ -223,6 +223,9 @@ const cleanFiles = async (files: DiskFile[]) => {
 let fileWrites: Promise<void> = Promise.resolve()
 
 const putFiles = (store: 'files' | 'filesStaging', files: StoredFile[]): Promise<void> => {
+  if (!files.length) {
+    return Promise.resolve()
+  }
   const task = fileWrites.then(() => writeFiles(store, files))
   fileWrites = task.catch(() => {})
   return task
@@ -230,6 +233,11 @@ const putFiles = (store: 'files' | 'filesStaging', files: StoredFile[]): Promise
 
 const writeFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) => {
   const db = await getDB()
+  if (useBrowserAttachments && store === 'filesStaging') {
+    const tx = db.transaction(store, 'readwrite')
+    await Promise.all([...files.map((file) => tx.store.put(file)), tx.done])
+    return
+  }
   for (const file of files) {
     const previous = await db.get(store, file.id)
     if (useBrowserAttachments) {
@@ -239,7 +247,7 @@ const writeFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) 
       continue
     }
     // 会话保存重试时复用已经持久化的原件。
-    if (previous && 'diskId' in previous) {
+    if (store === 'files' && previous && 'diskId' in previous) {
       continue
     }
     const reference = await writeDiskFile(file.id, file.blob)
@@ -248,6 +256,10 @@ const writeFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) 
     } catch (error) {
       await cleanFiles([reference])
       throw error
+    }
+    // 导入可能按归档顺序更正同一 ID 的原件，待引用更新成功后再清理旧文件。
+    if (previous && 'diskId' in previous) {
+      await cleanFiles([previous])
     }
   }
 }
@@ -291,36 +303,54 @@ export const clearStaging = async (): Promise<void> => {
   await cleanFiles(removed.filter((file): file is DiskFile => 'diskId' in file))
 }
 
-export const addStagingSession = async (session: Session): Promise<void> => {
-  await (await getDB()).add('sessionsStaging', session)
+export const addStagingSessions = async (sessions: Session[]): Promise<void> => {
+  if (!sessions.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('sessionsStaging', 'readwrite')
+  await Promise.all([...sessions.map((session) => tx.store.add(session)), tx.done])
 }
 
 export const saveStagingFiles = (files: StoredFile[]): Promise<void> =>
   putFiles('filesStaging', files)
 
-/** 图片位于会话 JSON 之后；全部读完后回填具体 MIME，保留归档给出的 isImage 标识。 */
-export const updateStagingFileTypes = async (types: ReadonlyMap<string, string>): Promise<void> => {
+/** 回填 MIME，保留归档中的 isImage 标识。 */
+export const updateStagingFileTypes = async (
+  types: ReadonlyMap<string, string>,
+  sessionIds: ReadonlySet<string>
+): Promise<void> => {
+  if (sessionIds.size === 0) {
+    return
+  }
   const tx = (await getDB()).transaction('sessionsStaging', 'readwrite')
   await Promise.all([
     (async () => {
-      for (let cursor = await tx.store.openCursor(); cursor; cursor = await cursor.continue()) {
-        const session = cursor.value
-        let changed = false
-        for (const message of session.messages) {
-          if (message.role !== 'user') {
+      try {
+        for (const id of sessionIds) {
+          const session = await tx.store.get(id)
+          if (!session) {
             continue
           }
-          for (const file of message.files) {
-            const type = types.get(file.id) ?? ''
-            if (file.mimeType !== type) {
-              file.mimeType = type
-              changed = true
+          let changed = false
+          for (const message of session.messages) {
+            if (message.role !== 'user') {
+              continue
+            }
+            for (const file of message.files) {
+              const type = types.get(file.id) ?? ''
+              if (file.mimeType !== type) {
+                file.mimeType = type
+                changed = true
+              }
             }
           }
+          if (changed) {
+            await tx.store.put(session)
+          }
         }
-        if (changed) {
-          await cursor.update(session)
-        }
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
       }
     })(),
     tx.done,

@@ -131,4 +131,10 @@
   .frame[data-sider-dragging] .main {
     transition: none;
   }
+
+  @supports not (height: 100dvh) {
+    .frame {
+      --app-viewport-height: 100vh;
+    }
+  }
 }
