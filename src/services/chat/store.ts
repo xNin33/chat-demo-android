@@ -417,9 +417,20 @@ const waitForIdle = (sessionId?: string) =>
  * 替换历史对话：先写入暂存，成功后原子替换旧记录；写入为空即删除全部会话与附件。
  * 期间停止生成并禁止修改会话；失败时清除暂存，保留原有记录。
  */
-export const replaceHistory = async (
-  write: () => Promise<void>,
-  location?: db.HistoryLocation
+export const replaceHistory = (write: () => Promise<void>): Promise<number> =>
+  changeHistoryStorage(async () => {
+    await db.clearStaging()
+    try {
+      await write()
+      return await db.commitStaging()
+    } catch (error) {
+      await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
+      throw error
+    }
+  })
+
+export const changeHistoryStorage = async (
+  commit: () => Promise<SessionSummary[]>, keepDrafts = false
 ): Promise<number> => {
   if (get().importingHistory) {
     throw new Error('History replacement is already in progress')
@@ -436,19 +447,12 @@ export const replaceHistory = async (
     sessionLoads.clear()
     await waitForIdle()
     await db.flushSaves()
-    await db.clearStaging()
-    let summaries: SessionSummary[]
-    try {
-      await write()
-      summaries = await db.commitStaging(location)
-    } catch (error) {
-      await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
-      throw error
-    }
+    if (keepDrafts && unsavedSessions.size) {throw new Error('Save pending chats before switching storage')}
+    const summaries = await commit()
     sessionAccess.clear()
     unsavedSessions.clear()
     pendingFiles.clear()
-    clearAllDrafts()
+    if (!keepDrafts) {clearAllDrafts()}
     set({
       ready: true,
       initError: false,

@@ -1,13 +1,12 @@
 import { useEffect } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
-import { bindHistoryLocation, initHistoryLocation, retryHistoryLocationSave, useHistoryLocation } from '../services/chat/historyLocation.js'
+import { initializeChatStorage } from '../services/chat/historyLocation.js'
 import { bindChatLocation } from './chatLocation.js'
 import { HistoryLocationDialog } from '../components/settings/HistoryLocationDialog.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import {
   bindChatPersistence,
-  initChat,
   newChat,
   retrySaveSessions,
   selectSession,
@@ -44,7 +43,6 @@ export const App = () => {
   // 移动端侧边栏以独立抽屉管理开合状态
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const ready = useChatStore((state) => state.ready)
-  const directorySaveError = useHistoryLocation((state) => state.failed && state.location !== null && !state.open)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
   const importingHistory = useChatStore((state) => state.importingHistory)
@@ -73,13 +71,6 @@ export const App = () => {
   useEffect(() => onUploadNotice(showToast), [])
   useEffect(bindChatLocation, [])
   useEffect(bindChatPersistence, [])
-  useEffect(bindHistoryLocation, [])
-  useEffect(() => {
-    if (ready) {
-      initHistoryLocation()
-    }
-  }, [ready])
-
   // 搜索结果面板只属于当前会话
   useEffect(closeSearchPanel, [activeId])
   useEffect(closeSidePreview, [activeId])
@@ -109,7 +100,7 @@ export const App = () => {
   }, [isMobile])
 
   useEffect(() => {
-    void initChat()
+    void initializeChatStorage()
     // 首次打开先在设置里输入 API Key
     ensureApiKey()
   }, [])
@@ -129,14 +120,6 @@ export const App = () => {
         )}
         {!isMobile && <CollapsedSider visible={siderCollapsed} />}
         <main className={styles.main} ref={(element) => { if (element) {element.inert = mobileSiderOpen} }}>
-          {directorySaveError && (
-            <div className={styles.saveError} role="alert">
-              <span>{t('historyDirectoryFailed')}</span>
-              <Button variant="outlined" size="s" onClick={() => void retryHistoryLocationSave()}>
-                {t('retry')}
-              </Button>
-            </div>
-          )}
           {saveError ? (
             <div className={styles.saveError} role="alert">
               <span>{t('sessionSaveFailed')}</span>
@@ -168,7 +151,7 @@ export const App = () => {
                       size="m"
                       onClick={() => {
                         if (!ready) {
-                          void initChat()
+                          void initializeChatStorage()
                         } else if (activeId !== null) {
                           selectSession(activeId)
                         }

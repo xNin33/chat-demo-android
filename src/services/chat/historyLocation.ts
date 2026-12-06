@@ -1,16 +1,16 @@
 import { create } from 'zustand'
-import { restoreDirectoryHistory, saveDirectoryHistory } from './backup.js'
+import { changeFolder } from './backup.js'
+import { indexName, readIndex } from './folderHistory.js'
 import {
   loadSessionSummaries,
-  onHistoryChanged,
   readHistoryLocation,
   reportStorageError,
-  writeHistoryLocation,
+  useSavedFolder,
   type HistoryLocation,
 } from './db.js'
 import { useDrafts } from './drafts.js'
 import { canChooseHistoryDirectory } from './storageMode.js'
-import { useChatStore } from './store.js'
+import { initChat, retrySaveSessions, useChatStore } from './store.js'
 import type { Session } from './types.js'
 
 const readWrite = { mode: 'readwrite' } as const
@@ -24,8 +24,8 @@ type DirectoryWithFiles = FileSystemDirectoryHandle & {
 const historyFileName = 'chat-demo-history.json'
 type ExistingHistory = {
   directory: FileSystemDirectoryHandle
-  sessions: Session[]
-  hasHistoryFile: boolean
+  sessions?: Session[]
+  indexed?: boolean
 }
 
 type LocationState = {
@@ -51,14 +51,6 @@ export const useHistoryLocation = create<LocationState>(() => ({
 const { getState: get, setState: set } = useHistoryLocation
 const permissionCheck = (directory: FileSystemDirectoryHandle) =>
   (directory as PermissionedDirectory).queryPermission(readWrite)
-const withLocationLock = <T>(run: () => Promise<T>) =>
-  navigator.locks ? navigator.locks.request('chat-demo-history-location', run) : run()
-
-let initialized: Promise<void> | undefined
-let timer: number | undefined
-let saves: Promise<void> = Promise.resolve()
-let restoringHistory = false
-
 export const openHistoryLocation = () => set({ open: true, restoreFailed: false })
 export const closeHistoryLocation = () => {
   if (!get().busy) {
@@ -66,153 +58,93 @@ export const closeHistoryLocation = () => {
   }
 }
 
-const isSavedLocation = async (location: HistoryLocation) => {
-  const saved = await readHistoryLocation()
-  return saved?.fileName === location.fileName && saved.directory.isSameEntry(location.directory)
-}
-
-const saveHistoryFile = (location: HistoryLocation) => {
-  const reportFailure = (error: unknown) => {
-    if (get().location === location) {
-      reportStorageError('history directory')(error)
-      set({ failed: true })
-    }
-  }
-  const write = async () => {
-    if (get().location !== location || get().needsPermission) {
-      return
-    }
-    try {
-      if (!(await isSavedLocation(location))) {
-        return
-      }
-      if ((await permissionCheck(location.directory)) !== 'granted') {
-        if (get().location === location) {
-          set({ needsPermission: true, open: true })
-        }
-        return
-      }
-      const blob = await saveDirectoryHistory()
-      if (
-        get().location !== location ||
-        !(await isSavedLocation(location))
-      ) {
-        return
-      }
-      const file = await location.directory.getFileHandle(location.fileName, { create: true })
-      const writer = await file.createWritable()
-      try {
-        await writer.write(blob)
-        await writer.close()
-      } catch (error) {
-        await writer.abort().catch(() => {})
-        throw error
-      }
-      if (get().location === location) {
-        set({ failed: false })
-      }
-    } catch (error) {
-      reportFailure(error)
-    }
-  }
-  saves = saves
-    .then(() => withLocationLock(write))
-    .catch(reportFailure)
-  return saves
-}
-
-export const retryHistoryLocationSave = () => {
-  const { location } = get()
-  return location ? saveHistoryFile(location) : undefined
-}
-
-const flushHistoryLocationSave = () => {
-  window.clearTimeout(timer)
-  timer = undefined
-  return retryHistoryLocationSave()
-}
-
-export const initHistoryLocation = () => {
+const initHistoryLocation = async () => {
   if (!canChooseHistoryDirectory) {
     return
   }
-  initialized ??= (async () => {
-    try {
-      const location = await readHistoryLocation()
-      if (location === undefined || (location && location.fileName !== historyFileName)) {
-        // 旧版位置指向 ZIP，重新选目录时先读取已有 JSON。
-        set({ open: true })
-      } else if (location) {
-        const needsPermission = (await permissionCheck(location.directory)) !== 'granted'
-        // 补写关闭页面前已经提交到数据库的最新记录。
-        set({ location, needsPermission, open: needsPermission })
-        if (!needsPermission) {
-          void saveHistoryFile(location)
-        }
-      }
-    } catch (error) {
-      reportStorageError('read history location')(error)
-      set({ open: true, failed: true })
-    }
-  })()
-}
-
-export const bindHistoryLocation = () => {
-  if (!canChooseHistoryDirectory) {
-    return
-  }
-  const onVisibilityChange = () => {
-    if (timer !== undefined && document.visibilityState === 'hidden') {
-      void flushHistoryLocationSave()
-    }
-  }
-  const unsubscribe = onHistoryChanged(() => {
-    if (!restoringHistory && get().location && !get().needsPermission) {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(flushHistoryLocationSave, 700)
-    }
-  })
-  document.addEventListener('visibilitychange', onVisibilityChange)
-  return () => {
-    unsubscribe()
-    document.removeEventListener('visibilitychange', onVisibilityChange)
-    window.clearTimeout(timer)
+  const location = await readHistoryLocation()
+  if (location?.fileName === indexName) {
+    useSavedFolder(location)
+    const needsPermission = (await permissionCheck(location.directory)) !== 'granted'
+    set({ location, needsPermission, open: needsPermission })
+  } else if (
+    location &&
+    (await permissionCheck(location.directory)) === 'granted' &&
+    !(await readIndex(location.directory))
+  ) {
+    // 已获授权的旧目录直接升级，浏览器中的原始会话比旧导出格式更完整。
+    const summaries = await loadSessionSummaries()
+    const legacy = summaries.length
+      ? null
+      : await readDirectoryHistory(location.directory as DirectoryWithFiles)
+    await activate(legacy ?? { directory: location.directory })
+  } else if (location !== null) {
+    set({ open: true })
   }
 }
 
-const readDirectoryHistory = async (directory: DirectoryWithFiles): Promise<ExistingHistory | null> => {
+export const initializeChatStorage = async () => {
+  try {
+    await initHistoryLocation()
+    await initChat()
+  } catch (error) {
+    reportStorageError('initialize chat storage')(error)
+    set({ open: true, failed: true })
+    useChatStore.setState({ initError: true })
+  }
+}
+
+const readDirectoryHistory = async (
+  directory: DirectoryWithFiles
+): Promise<ExistingHistory | null> => {
+  if (await readIndex(directory)) {
+    return { directory, indexed: true }
+  }
   const { checkManifest, readSessionFile } = await import('./history/schema.js')
   const { toLocalSession } = await import('./history/toLocal.js')
   const sessions: Session[] = []
   const ids = new Set<string>()
   const add = (value: unknown) => {
     const { session } = toLocalSession(readSessionFile(value))
-    if (ids.has(session.id)) throw new Error('Duplicate session in history folder')
+    if (ids.has(session.id)) {
+      throw new Error('Duplicate session in history folder')
+    }
     ids.add(session.id)
     sessions.push(session)
   }
   const addHistory = (data: unknown) => {
     checkManifest(data)
-    if (!data || typeof data !== 'object' || !('sessions' in data) || !Array.isArray(data.sessions)) {
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('sessions' in data) ||
+      !Array.isArray(data.sessions)
+    ) {
       throw new Error('Invalid chat history JSON')
     }
     data.sessions.forEach(add)
   }
   const files: FileSystemFileHandle[] = []
   for await (const entry of directory.values()) {
-    if (entry.kind !== 'file') continue
+    if (entry.kind !== 'file') {
+      continue
+    }
     if (entry.name === historyFileName) {
       const data: unknown = JSON.parse(await (await entry.getFile()).text())
       addHistory(data)
-      return { directory, sessions, hasHistoryFile: true }
+      return { directory, sessions }
     }
-    if (entry.name.toLowerCase().endsWith('.json')) files.push(entry)
+    if (entry.name.toLowerCase().endsWith('.json')) {
+      files.push(entry)
+    }
   }
   // 也支持直接选择解压导出文件后的 chat_sessions 目录。
   let found = false
   for (const file of files) {
     const data: unknown = JSON.parse(await (await file.getFile()).text())
-    if (!data || typeof data !== 'object') continue
+    if (!data || typeof data !== 'object') {
+      continue
+    }
     if ('current_message_id' in data) {
       add(data)
       found = true
@@ -221,46 +153,19 @@ const readDirectoryHistory = async (directory: DirectoryWithFiles): Promise<Exis
       found = true
     }
   }
-  return found ? { directory, sessions, hasHistoryFile: false } : null
+  return found ? { directory, sessions } : null
 }
 
-const saveNewLocation = async (location: HistoryLocation) => {
-  await withLocationLock(async () => {
-    await writeHistoryLocation(location)
-    set({ location, needsPermission: false })
+const activate = async ({ directory, sessions, indexed }: ExistingHistory) => {
+  await changeFolder(directory, sessions, indexed)
+  set({
+    location: { directory, fileName: indexName },
+    needsPermission: false,
+    pendingRestore: null,
+    open: false,
+    failed: false,
+    restoreFailed: false,
   })
-  await saveHistoryFile(location)
-  if (!get().failed && !get().needsPermission) {
-    set({ open: false })
-  }
-}
-
-const restoreExistingHistory = async ({ directory, sessions, hasHistoryFile }: ExistingHistory) => {
-  const location = { directory, fileName: historyFileName }
-  try {
-    const previous = get().location
-    if (timer !== undefined && previous && !(await previous.directory.isSameEntry(directory))) {
-      await flushHistoryLocationSave()
-    }
-    await withLocationLock(async () => {
-      restoringHistory = true
-      try {
-        await restoreDirectoryHistory(sessions, location)
-        window.clearTimeout(timer)
-        timer = undefined
-        set({ location, needsPermission: false, pendingRestore: null, open: false, failed: false })
-      } finally {
-        restoringHistory = false
-      }
-    })
-  } catch (error) {
-    reportStorageError('restore history directory')(error)
-    set({ pendingRestore: null, restoreFailed: true })
-    return
-  }
-  if (!hasHistoryFile) {
-    await saveHistoryFile(location)
-  }
 }
 
 export const cancelHistoryLocationRestore = () => {
@@ -274,7 +179,10 @@ export const confirmHistoryLocationRestore = async () => {
   if (!busy && pendingRestore) {
     set({ busy: true })
     try {
-      await restoreExistingHistory(pendingRestore)
+      await activate(pendingRestore)
+    } catch (error) {
+      reportStorageError('activate chat folder')(error)
+      set({ pendingRestore: null, restoreFailed: true })
     } finally {
       set({ busy: false })
     }
@@ -292,28 +200,39 @@ export const chooseHistoryLocation = async () => {
   set({ busy: true, failed: false, restoreFailed: false })
   try {
     const directory = await picker.call(window, { ...readWrite, id: 'chat-demo-history' })
-    let selection: ExistingHistory | null
-    try {
-      selection = await readDirectoryHistory(directory)
-    } catch (error) {
-      reportStorageError('read history JSON')(error)
-      set({ restoreFailed: true })
+    const previous = await readHistoryLocation()
+    if (
+      get().location &&
+      previous?.fileName === indexName &&
+      (await previous.directory.isSameEntry(directory))
+    ) {
+      set({ open: false, needsPermission: false })
+      await initChat()
+      retrySaveSessions()
       return
     }
-    if (!selection) {
-      await saveNewLocation({ directory, fileName: historyFileName })
-      return
-    }
-    if ((await loadSessionSummaries()).length || useChatStore.getState().sessions.length ||
-        useDrafts.getState().drafts.size) {
+    const selection = await readDirectoryHistory(directory)
+    // 旧版镜像不含部分运行时字段；原目录升级时优先使用浏览器中已提交的会话。
+    const state = useChatStore.getState()
+    const hasChats =
+      state.sessions.length > 0 ||
+      (!state.ready && !get().location && (await loadSessionSummaries()).length > 0)
+    const sameLegacyFolder =
+      previous &&
+      previous.fileName !== indexName &&
+      (await previous.directory.isSameEntry(directory)) &&
+      hasChats
+    if (!selection || (!selection.indexed && sameLegacyFolder)) {
+      await activate({ directory })
+    } else if (hasChats || useDrafts.getState().drafts.size) {
       set({ pendingRestore: selection })
     } else {
-      await restoreExistingHistory(selection)
+      await activate(selection)
     }
   } catch (error) {
     if (!(error instanceof DOMException && error.name === 'AbortError')) {
       reportStorageError('choose history location')(error)
-      set({ failed: true })
+      set({ restoreFailed: true })
     }
   } finally {
     set({ busy: false })
@@ -330,10 +249,9 @@ export const authorizeHistoryLocation = async () => {
     const directory = location.directory as PermissionedDirectory
     if ((await directory.requestPermission(readWrite)) === 'granted') {
       set({ needsPermission: false })
-      await saveHistoryFile(location)
-      if (!get().failed && !get().needsPermission) {
-        set({ open: false })
-      }
+      await initChat()
+      retrySaveSessions()
+      set({ open: false })
     }
   } catch (error) {
     reportStorageError('authorize history location')(error)
@@ -349,9 +267,13 @@ export const selectBrowserHistory = async () => {
   }
   set({ busy: true })
   try {
-    await withLocationLock(async () => {
-      await writeHistoryLocation(null)
-      set({ location: null, open: false, failed: false, needsPermission: false, restoreFailed: false })
+    await changeFolder(null)
+    set({
+      location: null,
+      open: false,
+      failed: false,
+      needsPermission: false,
+      restoreFailed: false,
     })
   } catch (error) {
     reportStorageError('save history preference')(error)

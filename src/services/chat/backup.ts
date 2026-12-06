@@ -1,8 +1,7 @@
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
-import { EXPORT_FORMAT_VERSION } from './history/format.js'
 import type { ImportProgressCallback } from './history/importArchive.js'
-import { replaceHistory, useChatStore } from './store.js'
+import { changeHistoryStorage, replaceHistory, useChatStore } from './store.js'
 import type { Session } from './types.js'
 
 export { BackupError } from './history/errors.js'
@@ -41,17 +40,11 @@ export const exportHistory = (): Promise<{ name: string; blob: Blob }> =>
     return { name: backupFileName(now), blob }
   })
 
-export const saveDirectoryHistory = (): Promise<Blob> =>
-  enqueueBackup(async () => {
-    await db.flushSaves()
-    const { toSessionFile } = await import('./history/toArchive.js')
-    const sessions = (await db.loadSavedSessions()).map((session) => toSessionFile(session, () => null))
-    const history = { export_format_version: EXPORT_FORMAT_VERSION, sessions }
-    return new Blob([JSON.stringify(history)], { type: 'application/json' })
-  })
-
-export const restoreDirectoryHistory = (sessions: Session[], location: db.HistoryLocation) =>
-  enqueueBackup(() => replaceHistory(() => db.addStagingSessions(sessions), location))
+export const changeFolder = (
+  directory: FileSystemDirectoryHandle | null, sessions?: Session[], existing = false
+) => enqueueBackup(() => changeHistoryStorage(
+  () => db.switchHistoryFolder(directory, sessions, existing), sessions === undefined && !existing
+))
 
 /**
  * 先检查 ZIP 格式与版本，校验失败时保留正在生成的回答；

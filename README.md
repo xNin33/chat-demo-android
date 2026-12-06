@@ -32,15 +32,15 @@ On Windows, double-click [`restart-server.cmd`](restart-server.cmd) after instal
 
 ## Data and storage
 
-Desktop browsers with a directory picker save chats to `chat-demo-history.json` in the chosen folder. Selecting a folder loads this file. You can also select the `chat_sessions/` folder from an extracted ZIP to load its individual chat JSON files. The app asks before replacing existing chats or drafts. JSON stores messages and attachment metadata. Export a ZIP to back up available images as well. After upgrading, select your previous folder again. Existing ZIP backups can be imported in Settings.
+On desktop, the selected folder is the primary chat store. `chat_session_index.json` holds summaries and file references, `chat_sessions/` holds one JSON file per chat, and `chat_attachments/` holds original attachments. Edits update the affected chat and its index entry when necessary. IndexedDB remembers the folder handle. Copy the entire folder for a complete backup.
 
-Choose browser storage to skip setup, or select a folder later under Settings → Data management. The production app stores chats and new attachments in the browser on mobile. Development mode continues to use IndexedDB and the project's `attachments/` directory.
+Selecting an empty folder migrates the current history, then releases the browser database records. Previously authorized legacy folders can be upgraded. You can also open a folder with the old `chat-demo-history.json` or individual exported chat JSON files. Switching back to browser storage copies accessible disk history. The disk folder can be reopened. Mobile and development mode use browser storage.
 
-Your API key and settings are stored in localStorage. Conversations and attachment references remain in IndexedDB. On desktop, original attachments are stored on disk under UUIDs, with original filenames in conversation metadata. Sending messages, uploading attachments, and using speech features sends the relevant content to the configured API service.
+Your API key and settings are stored in localStorage. In browser storage mode, IndexedDB stores chats and attachment references. On desktop the local service stores original attachments in the project’s `attachments/` directory. Sending messages, uploading attachments, and using speech features sends the relevant content to the configured API service.
 
 On initialization, existing attachment Blobs are migrated individually, removing each Blob only after its disk write succeeds. Keep the original browser profile and origin, including hostname and port, for migration. `localhost` and `127.0.0.1` are different origins. For data from another site or `file://`, export a ZIP using the old version and import it here. Failed migrations retain the remaining Blobs and show the initialization retry UI.
 
-Deletion and history replacement clean up only removed disk references belonging to the current browser. Cleanup failures are reported in the console and may leave unused files on disk; they do not undo committed conversation changes.
+In browser storage mode, a complete backup includes browser data and the project’s `attachments/` directory. Deleting conversations or replacing history removes unreferenced originals.
 
 History import and export in Settings use ZIP archives. After confirmation and successful validation, importing replaces all local conversations and attachments. Exports include conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
 
