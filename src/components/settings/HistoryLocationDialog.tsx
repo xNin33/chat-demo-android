@@ -33,7 +33,7 @@ export const HistoryLocationDialog = () => {
           </>
         }
       >
-        {t('historyDirectoryRestoreDescription', { name: pendingRestore.archive.name })}
+        {t('historyDirectoryRestoreDescription', { name: pendingRestore.directory.name })}
       </Modal>
     )
   }

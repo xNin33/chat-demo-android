@@ -89,6 +89,8 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
 export const loadSession = async (id: string): Promise<Session | undefined> =>
   (await getDB()).get('sessions', id)
 
+export const loadSavedSessions = async (): Promise<Session[]> => (await getDB()).getAll('sessions')
+
 export const readHistoryLocation = async () => (await getDB()).get('storagePreferences', 'historyLocation')
 export const writeHistoryLocation = async (location: HistoryLocation | null) =>
   (await getDB()).put('storagePreferences', location, 'historyLocation')
@@ -368,6 +370,9 @@ export const commitStaging = async (location?: HistoryLocation): Promise<Session
     'readwrite'
   )
   const oldFiles = await tx.objectStore('files').getAll()
+  // 目录 JSON 只保存会话。复用本浏览器仍有引用的原件，同时恢复附件 MIME。
+  const localFiles = new Map(location ? oldFiles.map((file) => [file.id, file] as const) : [])
+  const retainedFiles = new Set<string>()
   const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
     try {
       const target = tx.objectStore(to)
@@ -380,9 +385,22 @@ export const commitStaging = async (location?: HistoryLocation): Promise<Session
         cursor;
         cursor = await cursor.continue()
       ) {
-        await target.put(cursor.value)
+        const value = cursor.value
+        if (location && to === 'sessions') {
+          for (const message of (value as Session).messages) {
+            if (message.role !== 'user') continue
+            for (const attachment of message.files) {
+              const local = localFiles.get(attachment.id)
+              if (local) {
+                attachment.mimeType = 'diskId' in local ? local.type : local.blob.type
+                retainedFiles.add(local.id)
+              }
+            }
+          }
+        }
+        await target.put(value)
         if (to === 'sessions') {
-          const summary = storedSummary(cursor.value as Session)
+          const summary = storedSummary(value as Session)
           await tx.objectStore('sessionSummaries').put(summary)
           summaries.push(toSessionSummary(summary))
         }
@@ -405,12 +423,20 @@ export const commitStaging = async (location?: HistoryLocation): Promise<Session
     }
   }
   await Promise.all([
-    move('sessionsStaging', 'sessions'),
-    move('filesStaging', 'files'),
+    (async () => {
+      await move('sessionsStaging', 'sessions')
+      if (location) {
+        for (const file of oldFiles) {
+          if (!retainedFiles.has(file.id)) await tx.objectStore('files').delete(file.id)
+        }
+      } else {
+        await move('filesStaging', 'files')
+      }
+    })(),
     saveLocation(),
     tx.done,
   ])
-  await cleanFiles(oldFiles.filter((file): file is DiskFile => 'diskId' in file))
+  await cleanFiles(oldFiles.filter((file): file is DiskFile => 'diskId' in file && !retainedFiles.has(file.id)))
   notifyHistoryChanged()
   // 直接返回本次提交的列表，调用方无需在替换成功后再发起可能失败的读取。
   return summaries

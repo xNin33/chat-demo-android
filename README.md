@@ -32,7 +32,7 @@ On Windows, double-click [`restart-server.cmd`](restart-server.cmd) after instal
 
 ## Data and storage
 
-Desktop browsers with a directory picker offer to choose a chat history folder on the first visit to the production app. If the folder contains a `chat-demo-history-*.zip` or `deepseek_data-*.zip` archive, the app loads the most recently modified backup. It asks before replacing any chats or drafts already in the browser. Changes update the existing automatic backup or create a separate automatic backup alongside a manually exported ZIP.
+Desktop browsers with a directory picker save chats to `chat-demo-history.json` in the chosen folder. Selecting a folder loads this file. You can also select the `chat_sessions/` folder from an extracted ZIP to load its individual chat JSON files. The app asks before replacing existing chats or drafts. JSON stores messages and attachment metadata. Export a ZIP to back up available images as well. After upgrading, select your previous folder again. Existing ZIP backups can be imported in Settings.
 
 Choose browser storage to skip setup, or select a folder later under Settings → Data management. The production app stores chats and new attachments in the browser on mobile. Development mode continues to use IndexedDB and the project's `attachments/` directory.
 

@@ -1,5 +1,6 @@
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
+import { EXPORT_FORMAT_VERSION } from './history/format.js'
 import type { ImportProgressCallback } from './history/importArchive.js'
 import { replaceHistory, useChatStore } from './store.js'
 import type { Session } from './types.js'
@@ -40,21 +41,17 @@ export const exportHistory = (): Promise<{ name: string; blob: Blob }> =>
     return { name: backupFileName(now), blob }
   })
 
-/** 目录自动保存以 IndexedDB 中已提交的记录为准，包括其他标签页写入的记录。 */
-export const exportSavedHistory = (): Promise<Blob> =>
+export const saveDirectoryHistory = (): Promise<Blob> =>
   enqueueBackup(async () => {
     await db.flushSaves()
-    const { exportArchive } = await import('./history/exportArchive.js')
-    async function* readSessions(): AsyncGenerator<Session> {
-      for (const summary of await db.loadSessionSummaries()) {
-        const session = await db.loadSession(summary.id)
-        if (session) {
-          yield session
-        }
-      }
-    }
-    return exportArchive(readSessions())
+    const { toSessionFile } = await import('./history/toArchive.js')
+    const sessions = (await db.loadSavedSessions()).map((session) => toSessionFile(session, () => null))
+    const history = { export_format_version: EXPORT_FORMAT_VERSION, sessions }
+    return new Blob([JSON.stringify(history)], { type: 'application/json' })
   })
+
+export const restoreDirectoryHistory = (sessions: Session[], location: db.HistoryLocation) =>
+  enqueueBackup(() => replaceHistory(() => db.addStagingSessions(sessions), location))
 
 /**
  * 先检查 ZIP 格式与版本，校验失败时保留正在生成的回答；
@@ -62,12 +59,12 @@ export const exportSavedHistory = (): Promise<Blob> =>
  */
 export const importHistory = (
   file: File,
-  { location, onProgress }: { location?: db.HistoryLocation; onProgress?: ImportProgressCallback } = {}
+  { onProgress }: { onProgress?: ImportProgressCallback } = {}
 ): Promise<number> =>
   enqueueBackup(async () => {
     const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
     await checkArchiveFormat(file)
-    return replaceHistory(() => importArchive(file, onProgress), location)
+    return replaceHistory(() => importArchive(file, onProgress))
   })
 
 /** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */
