@@ -177,7 +177,7 @@ export type CreateMessageRequest = {
   system: string
   messages: MessageParam[]
   max_tokens?: number
-  thinking?: { type: 'enabled' | 'disabled' }
+  thinking?: { type: 'enabled'; budget_tokens?: number } | { type: 'disabled' }
   tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   safety_check?: { level: 'high' }
   title?: { enabled: boolean }

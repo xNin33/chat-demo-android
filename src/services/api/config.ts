@@ -1,5 +1,13 @@
 export const API_ORIGIN = __API_ORIGIN__
 export const NATIVE_MODEL = 'deepseek-flash'
+export const MIN_THINKING_BUDGET = 1024
+export const CUSTOM_REPLY_TOKENS = 3072
+
+export const isThinkingBudget = (value: unknown): value is number =>
+  typeof value === 'number' &&
+  value >= MIN_THINKING_BUDGET &&
+  Number.isSafeInteger(value + CUSTOM_REPLY_TOKENS) &&
+  Number.isInteger(value)
 
 export type ApiMode = 'native' | 'custom'
 export type SearchSource = 'off' | 'deepseek' | 'custom'
@@ -7,29 +15,32 @@ export type SearchSource = 'off' | 'deepseek' | 'custom'
 export type CustomApiSettings = {
   endpoint: string
   model: string
+  thinkingBudget: number
   apiKey: string
   searchSource: SearchSource
   searchEndpoint: string
+  searchModel: string
   searchApiKey: string
 }
 
 export const EMPTY_CUSTOM_API: CustomApiSettings = {
   endpoint: '',
   model: NATIVE_MODEL,
+  thinkingBudget: MIN_THINKING_BUDGET,
   apiKey: '',
   searchSource: 'off',
   searchEndpoint: '',
+  searchModel: '',
   searchApiKey: '',
 }
 
 export type ApiConnection = {
-  mode: ApiMode
   messagesUrl: string
   model: string
   apiKey: string
   fileScope?: string
-  search?: { url: string; apiKey: string; deepseek: boolean }
-}
+  search?: { url: string; apiKey: string; deepseek: boolean; model?: string }
+} & ({ mode: 'native' } | { mode: 'custom'; thinkingBudget: number })
 
 export const normalizeEndpoint = (value: string): string | undefined => {
   try {

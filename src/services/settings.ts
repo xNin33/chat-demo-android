@@ -1,6 +1,17 @@
 import { create } from 'zustand'
 import { createId } from '../utils/id.js'
-import { API_ORIGIN, EMPTY_CUSTOM_API, messagesEndpoint, NATIVE_MODEL, normalizeEndpoint, type ApiConnection, type ApiMode, type CustomApiSettings } from './api/config.js'
+import {
+  API_ORIGIN,
+  EMPTY_CUSTOM_API,
+  isThinkingBudget,
+  messagesEndpoint,
+  MIN_THINKING_BUDGET,
+  NATIVE_MODEL,
+  normalizeEndpoint,
+  type ApiConnection,
+  type ApiMode,
+  type CustomApiSettings,
+} from './api/config.js'
 import type { TtsVoice } from './api/speech.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 
@@ -101,8 +112,10 @@ const initialCustomApi = (): Settings['customApi'] => {
       return {
         endpoint: normalizeEndpoint(saved.endpoint) ?? '',
         model: saved.model,
+        thinkingBudget: isThinkingBudget(saved.thinkingBudget) ? saved.thinkingBudget : MIN_THINKING_BUDGET,
         apiKey: saved.apiKey,
         searchEndpoint: normalizeEndpoint(saved.searchEndpoint) ?? '',
+        searchModel: typeof saved.searchModel === 'string' ? saved.searchModel.trim() : '',
         searchApiKey: saved.searchApiKey,
         searchSource: saved.searchSource === 'deepseek' || saved.searchSource === 'custom' ? saved.searchSource : 'off',
         fileScope: typeof saved.fileScope === 'string' ? saved.fileScope : createId(),
@@ -186,6 +199,7 @@ export const getChatConnection = (settings = useSettings.getState()): ApiConnect
   }
   const connection: ApiConnection = {
     mode: 'custom', messagesUrl: messagesEndpoint(custom.endpoint), model: custom.model,
+    thinkingBudget: custom.thinkingBudget,
     apiKey: custom.apiKey, fileScope: custom.fileScope,
   }
   if (custom.searchSource === 'deepseek' && settings.apiKey) {
@@ -193,7 +207,10 @@ export const getChatConnection = (settings = useSettings.getState()): ApiConnect
       url: `${API_ORIGIN}/v1/tools/search`, apiKey: settings.apiKey, deepseek: true,
     }
   } else if (custom.searchSource === 'custom' && custom.searchEndpoint) {
-    connection.search = { url: custom.searchEndpoint, apiKey: custom.searchApiKey, deepseek: false }
+    connection.search = {
+      url: custom.searchEndpoint, apiKey: custom.searchApiKey, deepseek: false,
+      model: custom.searchModel || undefined,
+    }
   }
   return connection
 }

@@ -12,7 +12,6 @@ const keepFocus = (event: MouseEvent) => event.preventDefault()
 
 export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean }) => {
   const t = useTranslate()
-  const native = useSettings((state) => state.apiMode === 'native')
   const thinking = useSettings((state) => state.thinking)
   const searchAvailable = useSettings(
     (state) => state.apiMode === 'native' || Boolean(getChatConnection(state)?.search)
@@ -33,25 +32,23 @@ export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean 
     const observer = new ResizeObserver(update)
     observer.observe(group)
     return () => observer.disconnect()
-  }, [native, t])
+  }, [t])
 
   return (
     <div ref={ref} className={styles.toggles}>
-      {native && (
-        <Tooltip content={t('deactivatedThinkTooltip')}>
-          <button
-            type="button"
-            className={clsx(styles.toggle, thinking && styles.selected)}
-            aria-label={t('thinkingSwitch')}
-            aria-pressed={thinking}
-            onMouseDown={keepFocus}
-            onClick={() => setThinking(!thinking)}
-          >
-            <IconThinkOutline14 />
-            <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-          </button>
-        </Tooltip>
-      )}
+      <Tooltip content={t('deactivatedThinkTooltip')}>
+        <button
+          type="button"
+          className={clsx(styles.toggle, thinking && styles.selected)}
+          aria-label={t('thinkingSwitch')}
+          aria-pressed={thinking}
+          onMouseDown={keepFocus}
+          onClick={() => setThinking(!thinking)}
+        >
+          <IconThinkOutline14 />
+          <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+        </button>
+      </Tooltip>
       <Tooltip content={t(searchAvailable ? 'deactivatedSearchTooltip' : 'apiChooseSearchSource')}>
         <button
           type="button"

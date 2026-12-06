@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { normalizeEndpoint, type ApiMode, type CustomApiSettings, type SearchSource } from '../../services/api/config.js'
+import {
+  isThinkingBudget,
+  MIN_THINKING_BUDGET,
+  normalizeEndpoint,
+  type ApiMode,
+  type CustomApiSettings,
+  type SearchSource,
+} from '../../services/api/config.js'
 import { setApiMode, setCustomApi, useSettings } from '../../services/settings.js'
 import { Button } from '../base/Button.js'
 import { Select } from '../base/Select.js'
@@ -25,12 +32,17 @@ export const ApiModeSetting = () => {
   )
 }
 
+type ApiDraft = Omit<CustomApiSettings, 'thinkingBudget'> & { thinkingBudget: string }
+
 export const CustomApiSetting = () => {
   const t = useTranslate()
   const hasDeepSeekKey = useSettings((state) => Boolean(state.apiKey))
-  const [draft, setDraft] = useState<CustomApiSettings>(() => useSettings.getState().customApi)
-  const [status, setStatus] = useState<'saved' | 'invalid' | null>(null)
-  const update = (values: Partial<CustomApiSettings>) => {
+  const [draft, setDraft] = useState<ApiDraft>(() => {
+    const settings = useSettings.getState().customApi
+    return { ...settings, thinkingBudget: String(settings.thinkingBudget) }
+  })
+  const [status, setStatus] = useState<'apiSettingsSaved' | 'apiSettingsInvalid' | 'apiThinkingBudgetInvalid' | null>(null)
+  const update = (values: Partial<ApiDraft>) => {
     setDraft((current) => ({ ...current, ...values }))
     setStatus(null)
   }
@@ -38,20 +50,27 @@ export const CustomApiSetting = () => {
     const endpoint = normalizeEndpoint(draft.endpoint)
     const searchEndpoint = normalizeEndpoint(draft.searchEndpoint)
     if (!endpoint || !draft.model.trim() || (draft.searchSource === 'custom' && !searchEndpoint)) {
-      setStatus('invalid')
+      setStatus('apiSettingsInvalid')
+      return
+    }
+    const thinkingBudget = Number(draft.thinkingBudget)
+    if (!isThinkingBudget(thinkingBudget)) {
+      setStatus('apiThinkingBudgetInvalid')
       return
     }
     const settings = {
       ...draft,
       endpoint,
       model: draft.model.trim(),
+      thinkingBudget,
       apiKey: draft.apiKey.trim(),
       searchEndpoint: searchEndpoint ?? '',
+      searchModel: draft.searchModel.trim(),
       searchApiKey: draft.searchApiKey.trim(),
     }
     setCustomApi(settings)
-    setDraft(settings)
-    setStatus('saved')
+    setDraft({ ...settings, thinkingBudget: String(thinkingBudget) })
+    setStatus('apiSettingsSaved')
   }
   const sources: { value: SearchSource; label: string }[] = [
     { value: 'off', label: t('apiSearchOff') },
@@ -63,9 +82,11 @@ export const CustomApiSetting = () => {
   const fields = [
     { value: 'endpoint', label: 'apiMessagesEndpoint', placeholder: 'https://example.com/v1/messages', type: 'url' },
     { value: 'model', label: 'apiModel', type: 'text' },
+    { value: 'thinkingBudget', label: 'apiThinkingBudget', type: 'number', min: MIN_THINKING_BUDGET, step: 1 },
     { value: 'apiKey', label: 'apiCustomKey', type: 'password' },
     ...(draft.searchSource === 'custom' ? [
       { value: 'searchEndpoint', label: 'apiSearchEndpoint', placeholder: 'https://example.com/search', type: 'url' },
+      { value: 'searchModel', label: 'apiSearchModel', type: 'text' },
       { value: 'searchApiKey', label: 'apiSearchKey', type: 'password' },
     ] as const : []),
   ] as const
@@ -95,8 +116,8 @@ export const CustomApiSetting = () => {
         <div className={styles.description}>{t('apiSearchContract')}</div>
       ) : null}
       <div className={styles.apiSearchRow}>
-        <span className={status === 'invalid' ? styles.error : styles.description} role="status">
-          {status ? t(status === 'saved' ? 'apiSettingsSaved' : 'apiSettingsInvalid') : null}
+        <span className={status && status !== 'apiSettingsSaved' ? styles.error : styles.description} role="status">
+          {status === 'apiThinkingBudgetInvalid' ? t(status, { min: MIN_THINKING_BUDGET }) : status && t(status)}
         </span>
         <Button size="m" type="submit">{t('apiSettingsSave')}</Button>
       </div>

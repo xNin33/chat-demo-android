@@ -22,7 +22,7 @@ export const runWebSearch = async (
         'Content-Type': 'application/json',
         ...(search.apiKey ? { Authorization: `Bearer ${search.apiKey}` } : {}),
       },
-      body: JSON.stringify({ query, count: 5 }),
+      body: JSON.stringify({ query, count: 5, model: search.model }),
       redirect: 'error',
       signal,
     })
