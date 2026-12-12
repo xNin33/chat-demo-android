@@ -11,6 +11,9 @@ import { PhotoCrop } from './PhotoCrop.js'
 import { closeAnimatedDialog } from '../base/playExit.js'
 import './mobileAttachments.css'
 
+const isAndroidApp =
+  (window as Window & { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.() === 'android'
+
 const takeFiles = (event: ChangeEvent<HTMLInputElement>) => {
   const files = Array.from(event.currentTarget.files ?? [])
   event.currentTarget.value = ''
@@ -221,6 +224,7 @@ export const MobileAttachmentPicker = ({
 }) => {
   const t = useTranslate()
   const files = useRef<HTMLInputElement>(null)
+  const gallery = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   const [album, setAlbum] = useState(false)
   const [photo, setPhoto] = useState<File>()
@@ -230,6 +234,12 @@ export const MobileAttachmentPicker = ({
     close()
     onFiles(picked)
   }
+  const acceptSelection = (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = takeFiles(event)
+    if (picked.length) {
+      accept(picked)
+    }
+  }
   return (
     <>
       <div className="mobile-attachment-tray" data-open={open} aria-hidden={!open}>
@@ -238,7 +248,11 @@ export const MobileAttachmentPicker = ({
             <IconCameraOutline20 />
             {t('attachmentCamera')}
           </button>
-          <button type="button" tabIndex={open ? 0 : -1} onClick={() => setAlbum(true)}>
+          <button
+            type="button"
+            tabIndex={open ? 0 : -1}
+            onClick={() => (isAndroidApp ? gallery.current?.click() : setAlbum(true))}
+          >
             <IconPhotoOutline20 />
             {t('attachmentAlbum')}
           </button>
@@ -248,6 +262,17 @@ export const MobileAttachmentPicker = ({
           </button>
         </div>
       </div>
+      {isAndroidApp && (
+        <input
+          type="file"
+          hidden
+          multiple
+          ref={gallery}
+          accept="image/*"
+          aria-label={t('attachmentSelectPhotos')}
+          onChange={acceptSelection}
+        />
+      )}
       <input
         type="file"
         hidden
@@ -255,12 +280,7 @@ export const MobileAttachmentPicker = ({
         ref={files}
         accept={ACCEPT}
         aria-label={t('attachmentFiles')}
-        onChange={(event) => {
-          const picked = takeFiles(event)
-          if (picked.length) {
-            accept(picked)
-          }
-        }}
+        onChange={acceptSelection}
       />
       <input
         type="file"
