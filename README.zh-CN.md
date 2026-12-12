@@ -50,7 +50,7 @@ API Key 和设置保存在 localStorage。GitHub Pages 和手机正式版将附�
 
 ## API 模式
 
-在「设置 → 数据管理 → API 模式」切换。原生模式使用 DeepSeek 聊天、内置联网工具和语音。自定义模式可填写 Anthropic 兼容的 Messages 端点、模型 ID 和聊天 Key。可填写完整端点，也可填写以 `/v1` 或 `/anthropic` 结尾的常见基址。若服务支持附件，应用会请求相邻的 `/files` 接口。语音仍使用单独保存的 DeepSeek Key。浏览器需要端点通过 CORS 允许应用的来源。
+在「设置 → 数据管理 → API 模式」切换。原生模式使用 DeepSeek 聊天、内置联网工具和语音。自定义模式可填写 Anthropic 兼容的 Messages 端点、模型 ID 和聊天 Key。可填写完整端点，也可填写以 `/v1` 或 `/anthropic` 结尾的常见基址。若服务支持附件，应用会请求相邻的 `/files` 接口。自定义模式不支持语音输入和朗读。浏览器需要端点通过 CORS 允许应用的来源。
 
 自定义模式可在保存 DeepSeek Key 后选用 **DeepSeek Search API**，也可选择 **自定义搜索 API**，填写完整地址和可选的 Bearer Key。输入框打开「智能搜索」后，每条文本提问会发起一次搜索，最多取五条结果交给聊天模型引用。DeepSeek 独立搜索按成功请求计费。[DeepSeek Search API](https://api-docs.deepseek.com/zh-cn/api/search/) · [计费说明](https://api-docs.deepseek.com/zh-cn/guides/search/#billing)
 

@@ -109,7 +109,7 @@ const SettingsContent = ({
             <>
               <ThemeSetting />
               <LocaleSetting />
-              <TtsVoiceSetting />
+              {apiMode === 'native' && <TtsVoiceSetting />}
               <LocationSetting />
             </>
           ) : (

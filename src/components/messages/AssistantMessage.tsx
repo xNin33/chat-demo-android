@@ -86,7 +86,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       icon: <IconRefreshOutline16 />,
       onSelect: regenerate,
     })
-    if (responseText) {
+    if (native && responseText) {
       menu.push({
         key: 'read',
         label: t(reading ? 'ttsStop' : 'ttsPlay'),
@@ -199,7 +199,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
           <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
             {!pressMenu && copyText ? <CopyButton text={copyText} /> : null}
-            {responseText && !refused ? (
+            {native && responseText && !refused ? (
               <ReadAloudButton messageId={message.id} text={responseText} />
             ) : null}
             {!pressMenu && (

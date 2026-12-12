@@ -43,6 +43,12 @@ export const stopReadAloud = () => {
   }
 }
 
+useSettings.subscribe((state, previous) => {
+  if (state.apiMode !== previous.apiMode && state.apiMode !== 'native') {
+    stopReadAloud()
+  }
+})
+
 /** 16-bit 小端 PCM 转成 Float32；奇数字节留到下一段 */
 const toFloat32 = (bytes: Uint8Array) => {
   const samples = new Float32Array(bytes.length >> 1)
@@ -84,7 +90,7 @@ export const toggleReadAloud = (
 ) => {
   const reading = useReadAloud.getState().messageId
   stopReadAloud()
-  if (reading === messageId) {
+  if (reading === messageId || useSettings.getState().apiMode !== 'native') {
     return
   }
   const controller = new AbortController()

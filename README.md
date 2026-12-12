@@ -50,7 +50,7 @@ Settings → Data → Delete all chats clears all local conversations, original 
 
 ## API modes
 
-In **Settings → Data → API mode**, choose **Native mode** for DeepSeek chat, built-in web tools, and voice. In **Custom mode**, save an Anthropic-compatible Messages endpoint, model ID, and an optional chat key. You can enter the complete endpoint or a common base address ending in `/v1` or `/anthropic`. Attachments use the neighboring `/files` endpoint if supported by the provider. Voice still uses the separately saved DeepSeek key. Browser requests require the endpoints to allow the app's origin through CORS.
+In **Settings → Data → API mode**, choose **Native mode** for DeepSeek chat, built-in web tools, and voice. In **Custom mode**, save an Anthropic-compatible Messages endpoint, model ID, and an optional chat key. You can enter the complete endpoint or a common base address ending in `/v1` or `/anthropic`. Attachments use the neighboring `/files` endpoint if supported by the provider. Voice input and read-aloud playback are available only in Native mode. Browser requests require the endpoints to allow the app's origin through CORS.
 
 In custom mode, select **DeepSeek Search API** after saving a DeepSeek key, or select **Custom search API** and provide a full endpoint and optional bearer key. With search enabled in the composer, the app sends one search per text question, requests up to five results, and passes them to the chat model for citations. DeepSeek bills successful standalone searches. [DeepSeek Search API](https://api-docs.deepseek.com/api/search/) · [Billing](https://api-docs.deepseek.com/guides/search/#billing)
 

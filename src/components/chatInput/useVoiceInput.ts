@@ -30,6 +30,7 @@ const describeRecordingError = (error: unknown): TranslationMessage => {
  * 转写中再次点击取消。录满 120 秒自动结束。
  */
 export const useVoiceInput = (onText: (text: string) => void) => {
+  const enabled = useSettings((state) => state.apiMode === 'native')
   const [status, setStatus] = useState<VoiceInputStatus>('idle')
   /** 本次录音已录秒数，只在录音中递增 */
   const [seconds, setSeconds] = useState(0)
@@ -51,6 +52,16 @@ export const useVoiceInput = (onText: (text: string) => void) => {
     cancelOperation()
     setStatus('idle')
   }, [cancelOperation])
+
+  useEffect(
+    () =>
+      useSettings.subscribe((state, previous) => {
+        if (state.apiMode !== previous.apiMode && state.apiMode !== 'native') {
+          cancel()
+        }
+      }),
+    [cancel]
+  )
 
   const finish = useCallback(async () => {
     const recording = recordingRef.current
@@ -97,7 +108,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
   }, [cancel])
 
   const toggle = useCallback(async () => {
-    if (!AVAILABLE) {
+    if (!AVAILABLE || useSettings.getState().apiMode !== 'native') {
       return
     }
     if (status === 'recording') {
@@ -148,5 +159,5 @@ export const useVoiceInput = (onText: (text: string) => void) => {
   /** 当前录音的频谱分析节点，未录音时为 null */
   const getAnalyser = useCallback(() => recordingRef.current?.analyser ?? null, [])
 
-  return { status, seconds, getAnalyser, toggle, cancel, available: AVAILABLE }
+  return { enabled, status, seconds, getAnalyser, toggle, cancel, available: AVAILABLE }
 }

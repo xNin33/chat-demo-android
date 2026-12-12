@@ -334,19 +334,21 @@ const Input = ({ sessionId, composerRef, messageComposer, onCloseMessageComposer
               <ChatToggles allowSettings={!panel} />
               <div className={styles.right}>
                 <>
-                  <VoiceButton
-                    status={voice.status}
-                    disabled={!voice.available}
-                    seconds={voice.seconds}
-                    onClick={() => {
-                      if (
-                        voice.status !== 'idle' ||
-                        (!useChatStore.getState().importingHistory && ensureDeepSeekKey())
-                      ) {
-                        void voice.toggle()
-                      }
-                    }}
-                  />
+                  {voice.enabled && (
+                    <VoiceButton
+                      status={voice.status}
+                      disabled={!voice.available}
+                      seconds={voice.seconds}
+                      onClick={() => {
+                        if (
+                          voice.status !== 'idle' ||
+                          (!useChatStore.getState().importingHistory && ensureDeepSeekKey())
+                        ) {
+                          void voice.toggle()
+                        }
+                      }}
+                    />
+                  )}
                   {isMobile ? (
                     <IconButton
                       size="m"
