@@ -326,8 +326,7 @@ export const initChat = (): Promise<void> => {
   set({ initError: false })
   initTask = (async () => {
     try {
-      await db.migrateAttachments()
-      const summaries = await db.loadSessionSummaries()
+      const summaries = await db.withStagingLock(db.initializeHistory)
       if (epoch === historyEpoch) {
         set({ ready: true, sessions: sortSessions(summaries) })
       }
@@ -417,20 +416,9 @@ const waitForIdle = (sessionId?: string) =>
  * 替换历史对话：先写入暂存，成功后原子替换旧记录；写入为空即删除全部会话与附件。
  * 期间停止生成并禁止修改会话；失败时清除暂存，保留原有记录。
  */
-export const replaceHistory = (write: () => Promise<void>): Promise<number> =>
-  changeHistoryStorage(async () => {
-    await db.clearStaging()
-    try {
-      await write()
-      return await db.commitStaging()
-    } catch (error) {
-      await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
-      throw error
-    }
-  })
-
-export const changeHistoryStorage = async (
-  commit: () => Promise<SessionSummary[]>, keepDrafts = false
+export const replaceHistory = async (
+  write: () => Promise<void>,
+  location?: db.HistoryLocation
 ): Promise<number> => {
   if (get().importingHistory) {
     throw new Error('History replacement is already in progress')
@@ -447,12 +435,20 @@ export const changeHistoryStorage = async (
     sessionLoads.clear()
     await waitForIdle()
     await db.flushSaves()
-    if (keepDrafts && unsavedSessions.size) {throw new Error('Save pending chats before switching storage')}
-    const summaries = await commit()
+    const summaries = await db.withStagingLock(async () => {
+      await db.clearStaging()
+      try {
+        await write()
+        return await db.commitStaging(location)
+      } catch (error) {
+        await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
+        throw error
+      }
+    })
     sessionAccess.clear()
     unsavedSessions.clear()
     pendingFiles.clear()
-    if (!keepDrafts) {clearAllDrafts()}
+    clearAllDrafts()
     set({
       ready: true,
       initError: false,

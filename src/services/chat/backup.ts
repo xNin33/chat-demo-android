@@ -1,7 +1,8 @@
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
+import { stageFolderHistory } from './folderHistory.js'
 import type { ImportProgressCallback } from './history/importArchive.js'
-import { changeHistoryStorage, replaceHistory, useChatStore } from './store.js'
+import { replaceHistory, useChatStore } from './store.js'
 import type { Session } from './types.js'
 
 export { BackupError } from './history/errors.js'
@@ -40,11 +41,21 @@ export const exportHistory = (): Promise<{ name: string; blob: Blob }> =>
     return { name: backupFileName(now), blob }
   })
 
-export const changeFolder = (
-  directory: FileSystemDirectoryHandle | null, sessions?: Session[], existing = false
-) => enqueueBackup(() => changeHistoryStorage(
-  () => db.switchHistoryFolder(directory, sessions, existing), sessions === undefined && !existing
-))
+/** 目录自动保存以 IndexedDB 中已提交的记录为准，包括其他标签页写入的记录。 */
+export const exportSavedHistory = (): Promise<Blob> =>
+  enqueueBackup(async () => {
+    await db.flushSaves()
+    const { exportArchive } = await import('./history/exportArchive.js')
+    async function* readSessions(): AsyncGenerator<Session> {
+      for (const summary of await db.loadSessionSummaries()) {
+        const session = await db.loadSession(summary.id)
+        if (session) {
+          yield session
+        }
+      }
+    }
+    return exportArchive(readSessions())
+  })
 
 /**
  * 先检查 ZIP 格式与版本，校验失败时保留正在生成的回答；
@@ -52,13 +63,16 @@ export const changeFolder = (
  */
 export const importHistory = (
   file: File,
-  { onProgress }: { onProgress?: ImportProgressCallback } = {}
+  { location, onProgress }: { location?: db.HistoryLocation; onProgress?: ImportProgressCallback } = {}
 ): Promise<number> =>
   enqueueBackup(async () => {
     const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
     await checkArchiveFormat(file)
-    return replaceHistory(() => importArchive(file, onProgress))
+    return replaceHistory(() => importArchive(file, onProgress), location)
   })
+
+export const importFolderHistory = (file: File, location: db.HistoryLocation) =>
+  enqueueBackup(() => replaceHistory(() => stageFolderHistory(location.directory, file), location))
 
 /** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */
 export const clearHistory = (): Promise<void> =>

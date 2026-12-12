@@ -13,7 +13,7 @@ import { Modal } from '../base/Modal.js'
 
 export const HistoryLocationDialog = () => {
   const t = useTranslate()
-  const { open, busy, location, needsPermission, failed, restoreFailed, pendingRestore } = useHistoryLocation()
+  const { open, busy, location, legacyLocation, needsPermission, failed, restoreFailed, pendingRestore } = useHistoryLocation()
   if (!open) {
     return null
   }
@@ -33,14 +33,15 @@ export const HistoryLocationDialog = () => {
           </>
         }
       >
-        {t('historyDirectoryRestoreDescription', { name: pendingRestore.directory.name })}
+        {restoreFailed && <div role="alert">{t('historyTryOlder')}</div>}
+        {t('historyDirectoryRestoreDescription', { name: pendingRestore.archive.name })}
       </Modal>
     )
   }
   return (
     <Modal
       title={t('historyDirectoryTitle')}
-      onClose={location ? closeHistoryLocation : () => void selectBrowserHistory()}
+      onClose={location || legacyLocation ? closeHistoryLocation : () => void selectBrowserHistory()}
       footer={
         <>
           <Button
@@ -67,7 +68,9 @@ export const HistoryLocationDialog = () => {
         </>
       }
     >
-      <div>{t('historyDirectoryDescription')}</div>
+      <div>{legacyLocation
+        ? t('historyDirectoryUpgrade', { name: legacyLocation.directory.name })
+        : t('historyDirectoryDescription')}</div>
       {needsPermission && <div role="status">{t('historyDirectoryPermission')}</div>}
       {failed && <div role="alert">{t('historyDirectoryFailed')}</div>}
       {restoreFailed && <div role="alert">{t('historyDirectoryRestoreFailed')}</div>}
