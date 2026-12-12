@@ -239,22 +239,31 @@
 }
 
 .photo-crop[open] {
+  height: 100%;
+  height: 100dvh;
+  padding-top: 0;
   color: white;
   background: #111318;
 }
+.photo-crop header {
+  padding-top: max(6px, env(safe-area-inset-top));
+}
 .photo-crop-stage {
   display: grid;
-  place-items: center;
+  place-items: start center;
   flex: 1;
   min-height: 0;
-  margin: 12px 20px;
+  padding: 16px 20px;
   overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .photo-crop-frame {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  touch-action: none;
+  pointer-events: none;
 }
 .photo-crop-frame img {
   position: absolute;
@@ -270,10 +279,26 @@
   outline: 1px solid rgb(255 255 255 / 65%);
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 58%);
 }
+.photo-crop-edges {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(white, white) center top / 24px 3px no-repeat,
+    linear-gradient(white, white) center bottom / 24px 3px no-repeat,
+    linear-gradient(white, white) left center / 3px 24px no-repeat,
+    linear-gradient(white, white) right center / 3px 24px no-repeat;
+}
+.photo-crop-stage:active .photo-crop-window {
+  background:
+    linear-gradient(to right, transparent calc(100% - 1px), rgb(255 255 255 / 45%) 0) 0 0 /
+      calc(100% / 3) 100%,
+    linear-gradient(to bottom, transparent calc(100% - 1px), rgb(255 255 255 / 45%) 0) 0 0 / 100%
+      calc(100% / 3);
+}
 .photo-crop-window [data-corner] {
   position: absolute;
-  width: 28px;
-  height: 28px;
+  width: min(24px, 25%);
+  height: min(24px, 25%);
   border: 3px solid white;
   box-sizing: border-box;
 }

@@ -9,6 +9,18 @@ const full: Crop = { left: 0, top: 0, right: 1, bottom: 1 }
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 const corners = ['nw', 'ne', 'sw', 'se'] as const
 
+// 从框外也可抓住边缘；小选区保留中间区域用于平移。
+const hitAxis = (point: number, low: number, high: number, before: string, after: string) => {
+  const inset = Math.min(24, (high - low) / 4)
+  if (point < low - 24 || point > high + 24) {
+    return null
+  }
+  if (point <= low + inset) {
+    return before
+  }
+  return point >= high - inset ? after : ''
+}
+
 export const PhotoCrop = ({
   file,
   onClose,
@@ -21,6 +33,9 @@ export const PhotoCrop = ({
   const t = useTranslate()
   const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const previousFrame = useRef<DOMRect>()
+  const rotation = useRef<Animation>()
   const picture = useRef<HTMLImageElement>(null)
   const drag = useRef<{
     bounds: DOMRect
@@ -48,9 +63,11 @@ export const PhotoCrop = ({
     if (!element) {
       return
     }
-    const measure = () => setViewport({ width: element.clientWidth, height: element.clientHeight })
-    const observer = new ResizeObserver(measure)
-    measure()
+    const observer = new ResizeObserver(([entry]) => {
+      drag.current = undefined
+      const { width, height } = entry.contentRect
+      setViewport({ width, height })
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -60,8 +77,35 @@ export const PhotoCrop = ({
     return () => URL.revokeObjectURL(objectUrl)
   }, [file])
 
+  // 用旋转前的位置和尺寸作为起点，让照片、遮罩和裁剪框一起顺时针转动。
+  useLayoutEffect(() => {
+    const before = previousFrame.current
+    previousFrame.current = undefined
+    const element = frame.current
+    if (!before || !element || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return
+    }
+    const after = element.getBoundingClientRect()
+    if (!after.width || !before.height) {
+      return
+    }
+    const offset = before.top + before.height / 2 - (after.top + after.height / 2)
+    const ratio = before.height / after.width
+    const animation = element.animate(
+      [
+        { transform: `translateY(${offset}px) rotate(-90deg) scale(${ratio})` },
+        { transform: 'translateY(0) rotate(0deg) scale(1)' },
+      ],
+      { duration: 260, easing: 'cubic-bezier(0.22, 0.68, 0.32, 1)' }
+    )
+    rotation.current = animation
+    return () => animation.cancel()
+  }, [turns])
+
   const rotate = () => {
     drag.current = undefined
+    rotation.current?.finish()
+    previousFrame.current = frame.current?.getBoundingClientRect()
     setTurns((count) => (count + 1) % 4)
     setCrop(({ left, top, right, bottom }) => ({
       left: 1 - bottom,
@@ -71,17 +115,35 @@ export const PhotoCrop = ({
     }))
   }
   const start = (event: PointerEvent<HTMLDivElement>) => {
-    if (busy || event.button !== 0 || !event.isPrimary) {
+    if (busy || !scale || !frame.current || event.button !== 0 || !event.isPrimary) {
       return
     }
-    const handle = (event.target as HTMLElement).dataset.corner ?? 'move'
-    const bounds = event.currentTarget.getBoundingClientRect()
+    rotation.current?.finish()
+    const bounds = frame.current.getBoundingClientRect()
+    const x = hitAxis(
+      event.clientX - bounds.left,
+      crop.left * bounds.width,
+      crop.right * bounds.width,
+      'w',
+      'e'
+    )
+    const y = hitAxis(
+      event.clientY - bounds.top,
+      crop.top * bounds.height,
+      crop.bottom * bounds.height,
+      'n',
+      's'
+    )
+    if (x === null || y === null) {
+      return
+    }
+    event.preventDefault()
     drag.current = {
       bounds,
       start: crop,
       x: event.clientX,
       y: event.clientY,
-      handle,
+      handle: y + x || 'move',
       id: event.pointerId,
     }
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -100,8 +162,8 @@ export const PhotoCrop = ({
       setCrop({ left: left + x, right: right + x, top: top + y, bottom: bottom + y })
       return
     }
-    const minX = Math.min(0.25, 26 / current.bounds.width)
-    const minY = Math.min(0.25, 26 / current.bounds.height)
+    const minX = Math.min(right - left, 0.25, 44 / current.bounds.width)
+    const minY = Math.min(bottom - top, 0.25, 44 / current.bounds.height)
     setCrop({
       left: current.handle.includes('w') ? clamp(left + dx, 0, right - minX) : left,
       right: current.handle.includes('e') ? clamp(right + dx, left + minX, 1) : right,
@@ -178,15 +240,21 @@ export const PhotoCrop = ({
           <IconRotatePhoto20 /> {t('rotatePhoto')}
         </button>
       </header>
-      <div ref={stage} className="photo-crop-stage">
+      <div
+        ref={stage}
+        className="photo-crop-stage"
+        onPointerDown={start}
+        onPointerMove={move}
+        onLostPointerCapture={(event) => {
+          if (drag.current?.id === event.pointerId) {
+            drag.current = undefined
+          }
+        }}
+      >
         <div
+          ref={frame}
           className="photo-crop-frame"
           style={{ width: width * scale, height: height * scale }}
-          onPointerDown={start}
-          onPointerMove={move}
-          onLostPointerCapture={() => {
-            drag.current = undefined
-          }}
         >
           {url && (
             <img
@@ -218,6 +286,7 @@ export const PhotoCrop = ({
                 bottom: `${(1 - crop.bottom) * 100}%`,
               }}
             >
+              <span className="photo-crop-edges" />
               {corners.map((corner) => (
                 <span key={corner} data-corner={corner} />
               ))}
