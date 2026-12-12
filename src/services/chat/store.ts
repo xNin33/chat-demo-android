@@ -11,6 +11,7 @@ import {
   checkImageFileIds,
   describeUploadError,
   uploadAttachment,
+  validateFiles,
   useUploads,
 } from '../attachments.js'
 import { getChatConnection, useSettings } from '../settings.js'
@@ -608,7 +609,7 @@ export const stopReply = (sessionId: string) => getStreamController(sessionId)?.
  * 提交指定会话的最新草稿；null 表示新建会话。
  * 同步接收成功才清空草稿，附件原件由会话接管；保存失败仍通过保存入口重试。
  */
-export const sendMessage = (targetSessionId: string | null) => {
+export const sendMessage = (targetSessionId: string | null, crop?: CroppedPhoto) => {
   const connection = getChatConnection()
   if (!connection || get().importingHistory || !get().ready) {
     return false
@@ -652,7 +653,7 @@ export const sendMessage = (targetSessionId: string | null) => {
     id: createId(),
     role: 'user',
     content: text,
-    files: keepDraftFiles(sessionId, files),
+    files: keepDraftFiles(sessionId, files.map(file => file.id === crop?.originalId ? crop.file : file)),
     createdAt: now,
   }
   const reply = createReply(connection)
@@ -699,7 +700,8 @@ export const editMessage = (
   messageId: string,
   content: string,
   removedIds: ReadonlySet<string>,
-  attachmentDraft: symbol
+  attachmentDraft: symbol,
+  crop?: CroppedPhoto
 ): boolean => {
   const connection = getChatConnection()
   if (!connection || get().importingHistory || deletingSessions.has(sessionId)) {
@@ -728,7 +730,10 @@ export const editMessage = (
     id: createId(),
     role: 'user',
     content: prepared.text,
-    files: [...retained, ...keepDraftFiles(sessionId, prepared.files)],
+    files: [
+      ...retained.map(file => file.id === crop?.originalId ? keepDraftFiles(sessionId, [crop.file])[0] : file),
+      ...keepDraftFiles(sessionId, prepared.files.map(file => file.id === crop?.originalId ? crop.file : file)),
+    ],
     createdAt: Date.now(),
   }
   const reply = createReply(connection)
@@ -740,6 +745,83 @@ export const editMessage = (
   clearSentDraft(attachmentDraft)
   void streamReply(sessionId, reply, { history: path.slice(0, index), question }, connection)
   return true
+}
+
+export type CropRequest = { file: File; signal: AbortSignal }
+type CroppedPhoto = { originalId: string; file: FileAttachment & { blob: Blob } }
+type CropEdit = { id: string; text: string; removed: ReadonlySet<string>; key: symbol }
+
+// 裁剪件单独上传。提交前保留原草稿和分支，上传失败或切换会话时不改动它们。
+export const sendCroppedPhoto = async (
+  sessionId: string | null,
+  originalId: string,
+  { file, signal }: CropRequest,
+  edit?: CropEdit
+) => {
+  const connection = getChatConnection()
+  const key = edit?.key ?? sessionId
+  const draft = getDraft(key)
+  const epoch = historyEpoch
+  const available = () => {
+    if (
+      signal.aborted ||
+      epoch !== historyEpoch ||
+      get().activeId !== sessionId ||
+      get().importingHistory ||
+      getDraft(key) !== draft ||
+      (sessionId && deletingSessions.has(sessionId))
+    ) {
+      return false
+    }
+    const original = sessionId && edit
+      ? getSession(sessionId)?.messages.find(message => message.id === edit.id)
+      : undefined
+    return draft.attachments.some(item => item.id === originalId) ||
+      (original?.role === 'user' && !edit?.removed.has(originalId) && original.files.some(item => item.id === originalId))
+  }
+  if (!connection || !available() || validateFiles([file], 0)) {
+    return false
+  }
+  const id = createId()
+  let sent = false
+  const cancel = () => cancelUpload(id)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const serverId = await uploadAttachment(connection, id, file, file.name, true)
+    signal.removeEventListener('abort', cancel)
+    // 已上传成功的图片可在回答生成期间裁剪。等旧回复收尾后再提交，保留原分支。
+    if (available() && sessionId && getStreamController(sessionId)) {
+      await waitForIdle(sessionId)
+    }
+    if (!available() || getChatConnection()?.fileScope !== connection.fileScope) {
+      return false
+    }
+    const crop = {
+      originalId,
+      file: {
+        id,
+        serverId,
+        fileScope: connection.fileScope,
+        blob: file,
+        name: file.name,
+        size: file.size,
+        mimeType: file.type,
+        isImage: true,
+      },
+    }
+    sent = edit
+      ? sessionId !== null && editMessage(sessionId, edit.id, edit.text, edit.removed, edit.key, crop)
+      : sendMessage(sessionId, crop)
+    if (sent && draft.attachments.some(item => item.id === originalId)) {
+      cancelUpload(originalId)
+    }
+    return sent
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    if (!sent) {
+      cancelUpload(id)
+    }
+  }
 }
 
 export const selectMessageVersion = (sessionId: string, messageId: string) => {

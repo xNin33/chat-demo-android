@@ -250,7 +250,7 @@
 }
 .photo-crop-stage {
   display: grid;
-  place-items: start center;
+  place-items: center;
   flex: 1;
   min-height: 0;
   padding: 16px 20px;
@@ -334,4 +334,12 @@
   padding: 6px 16px;
   color: #ffd8cf;
   text-align: center;
+}
+
+.photo-crop .photo-crop-confirm[data-send] {
+  width: auto;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 24px;
+  font-weight: 600;
 }

@@ -1,3 +1,4 @@
+import type { CropRequest } from '../../services/chat/store.js'
 import clsx from 'clsx'
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
@@ -31,8 +32,10 @@ const useUploadState = (file: FileAttachment) =>
 export const MessageFile = ({
   file,
   onRetry,
+  onCrop,
 }: {
   file: FileAttachment
+  onCrop?: (cropped: CropRequest) => Promise<boolean>
   /** 本条消息补传失败且可重试时提供 */
   onRetry: (() => void) | null
 }) => {
@@ -130,7 +133,7 @@ export const MessageFile = ({
           {preview}
         </button>
         {previewOpen && (
-          <ImagePreview src={url} name={file.name} onClose={() => setPreviewOpen(false)} />
+          <ImagePreview onCrop={onCrop} src={url} name={file.name} onClose={() => setPreviewOpen(false)} />
         )}
       </>
     ) : (

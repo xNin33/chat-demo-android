@@ -375,6 +375,7 @@
 }
 
 .toggles {
+  container: chat-controls / inline-size;
   display: flex;
   flex: 1;
   align-items: center;
@@ -382,7 +383,7 @@
   min-width: 0;
 }
 
-.collapsedToggles .toggleLabel {
+.shortLabel {
   display: none;
 }
 
@@ -460,4 +461,30 @@
     opacity: 0.4;
     cursor: not-allowed;
   }
+}
+
+@media (max-width: 439px) {
+  .functionRow {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .right { gap: 2px; }
+  .sendButton { margin-left: 2px; }
+  .toggles { gap: 4px; }
+}
+
+@container chat-controls (max-width: 280px) {
+  .toggle { padding-inline: 6px; }
+  .toggleLabel:lang(en) { display: none; }
+  .shortLabel:lang(en) { display: inline; }
+}
+
+@container chat-controls (max-width: 180px) {
+  .toggleLabel { display: none; }
+  .shortLabel { display: inline; }
+}
+
+@container chat-controls (max-width: 149px) {
+  .toggle { padding-inline: 6px; font-size: 12px; }
+  .toggle svg { display: none; }
 }

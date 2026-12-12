@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import type { MouseEvent } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { getChatConnection, setSearch, setThinking, useSettings } from '../../services/settings.js'
 import { IconGlobeLanguageOutline14, IconThinkOutline14 } from '../base/icons.js'
@@ -17,25 +17,8 @@ export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean 
     (state) => state.apiMode === 'native' || Boolean(getChatConnection(state)?.search)
   )
   const search = useSettings((state) => state.search) && searchAvailable
-  const ref = useRef<HTMLDivElement>(null)
-
-  useLayoutEffect(() => {
-    const group = ref.current
-    if (!group) {
-      return
-    }
-    const update = () => {
-      group.classList.remove(styles.collapsedToggles)
-      group.classList.toggle(styles.collapsedToggles, group.scrollWidth > group.clientWidth)
-    }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(group)
-    return () => observer.disconnect()
-  }, [t])
-
   return (
-    <div ref={ref} className={styles.toggles}>
+    <div className={styles.toggles}>
       <Tooltip content={t('deactivatedThinkTooltip')}>
         <button
           type="button"
@@ -47,6 +30,7 @@ export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean 
         >
           <IconThinkOutline14 />
           <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+          <span className={styles.shortLabel}>{t('shortThinking')}</span>
         </button>
       </Tooltip>
       <Tooltip content={t(searchAvailable ? 'deactivatedSearchTooltip' : 'apiChooseSearchSource')}>
@@ -61,6 +45,7 @@ export const ChatToggles = ({ allowSettings = true }: { allowSettings?: boolean 
         >
           <IconGlobeLanguageOutline14 />
           <span className={styles.toggleLabel}>{t('search')}</span>
+          <span className={styles.shortLabel}>{t('shortSearch')}</span>
         </button>
       </Tooltip>
     </div>

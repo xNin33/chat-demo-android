@@ -3,7 +3,7 @@ import { memo, useContext, useState } from 'react'
 import { useIsMobile, usePressMenu } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { isPreviewImage } from '../../services/attachments.js'
-import { retryUpload, useChatStore } from '../../services/chat/store.js'
+import { sendCroppedPhoto, retryUpload, useChatStore } from '../../services/chat/store.js'
 import type { UserMessage as UserMessageType } from '../../services/chat/types.js'
 import { IconButton } from '../base/IconButton.js'
 import { IconEditOutline16 } from '../base/icons.js'
@@ -122,6 +122,9 @@ export const UserMessage = memo(function UserMessage({
                 <div key={file.id} className={styles.retainedFile}>
                   <MessageFile
                     file={file}
+                    onCrop={(cropped) => sendCroppedPhoto(sessionId, file.id, cropped, {
+                      id: message.id, text: message.content, removed: new Set(), key: Symbol(),
+                    })}
                     onRetry={retryUploadId ? () => retryUpload(sessionId, retryUploadId) : null}
                   />
                 </div>

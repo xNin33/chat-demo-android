@@ -1,3 +1,4 @@
+import type { CropRequest } from '../../services/chat/store.js'
 import clsx from 'clsx'
 import { memo, useState, type ReactNode } from 'react'
 import { useTranslate } from '../../i18n/index.js'
@@ -18,7 +19,9 @@ export const DraftAttachments = memo(function DraftAttachments({
   retained,
   onRetry,
   onRemove,
+  onCrop,
 }: {
+  onCrop: (id: string, cropped: CropRequest) => Promise<boolean>
   items: DraftAttachment[]
   retained?: ReactNode
   onRetry: (id: string) => void
@@ -28,6 +31,7 @@ export const DraftAttachments = memo(function DraftAttachments({
   const images = items.filter((item) => isPreviewImage(item.file.name))
   const activeIndex = images.findIndex((item) => item.id === previewId)
   const active = images[activeIndex]
+  const uploaded = useUploads(state => active && state.tasks[active.id]?.status === 'done')
   const previewUrl = useImagePreviewUrl(active?.file, active?.file.name ?? '')
   if (items.length === 0 && !retained) {
     return null
@@ -48,6 +52,7 @@ export const DraftAttachments = memo(function DraftAttachments({
         <ImagePreview
           src={previewUrl ?? undefined}
           name={active.file.name}
+          onCrop={uploaded ? (file) => onCrop(active.id, file) : undefined}
           onClose={() => setPreviewId(null)}
           onStep={
             images.length > 1

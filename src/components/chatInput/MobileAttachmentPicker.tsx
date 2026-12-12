@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslate } from '../../i18n/index.js'
+import { isAndroidApp } from '../../services/androidPhotos.js'
 import { ACCEPT, isImage, MAX_COUNT, resolveMimeType } from '../../services/attachments.js'
 import {
   IconCameraOutline20,
@@ -10,9 +11,6 @@ import {
 import { PhotoCrop } from './PhotoCrop.js'
 import { closeAnimatedDialog } from '../base/playExit.js'
 import './mobileAttachments.css'
-
-const isAndroidApp =
-  (window as Window & { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.() === 'android'
 
 const takeFiles = (event: ChangeEvent<HTMLInputElement>) => {
   const files = Array.from(event.currentTarget.files ?? [])

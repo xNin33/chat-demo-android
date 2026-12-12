@@ -17,7 +17,7 @@ import {
   retryDraftAttachment,
   useDrafts,
 } from '../../services/chat/drafts.js'
-import { editMessage, useChatStore } from '../../services/chat/store.js'
+import { type CropRequest, sendCroppedPhoto, editMessage, useChatStore } from '../../services/chat/store.js'
 import type { UserMessage } from '../../services/chat/types.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { Button } from '../base/Button.js'
@@ -89,6 +89,19 @@ export const UserMessageEditor = ({
     }
   }
 
+  const cropAndSend = async (id: string, file: CropRequest) => {
+    if (disabled || !ready || !ensureApiKey()) {
+      return false
+    }
+    const sent = await sendCroppedPhoto(sessionId, id, file, {
+      id: message.id, text: draft, removed: removedIds, key: attachmentDraft,
+    })
+    if (sent) {
+      onClose()
+    }
+    return sent
+  }
+
   const send = () => {
     if (disabled || !ready || !ensureApiKey()) {
       return
@@ -135,11 +148,12 @@ export const UserMessageEditor = ({
     >
       <DraftAttachments
         items={attachments}
+        onCrop={cropAndSend}
         retained={
           files.length
             ? files.map((file) => (
                 <div key={file.id} className={styles.retainedFile}>
-                  <MessageFile file={file} onRetry={null} />
+                  <MessageFile file={file} onRetry={null} onCrop={(photo) => cropAndSend(file.id, photo)} />
                   <button
                     type="button"
                     className={styles.removeAttachment}

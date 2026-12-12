@@ -9,7 +9,7 @@ import {
   retryDraftAttachment,
   useDrafts,
 } from '../../services/chat/drafts.js'
-import { editMessage, useChatStore } from '../../services/chat/store.js'
+import { type CropRequest, sendCroppedPhoto, editMessage, useChatStore } from '../../services/chat/store.js'
 import type { UserMessage } from '../../services/chat/types.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { showToast } from '../base/toastState.js'
@@ -58,6 +58,12 @@ export const useMessageEdit = (
   )
 
   return {
+    crop: async (id: string, file: CropRequest) => {
+      if (!edit || disabled || !ready || sessionId === null) {
+        return false
+      }
+      return sendCroppedPhoto(sessionId, id, file, edit)
+    },
     active: edit !== null && message !== null,
     text,
     files,

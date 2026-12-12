@@ -25,10 +25,12 @@ export const PhotoCrop = ({
   file,
   onClose,
   onConfirm,
+  send = false,
 }: {
   file: File
   onClose: () => void
   onConfirm: (file: File) => void
+  send?: boolean
 }) => {
   const t = useTranslate()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -303,11 +305,12 @@ export const PhotoCrop = ({
         <button
           type="button"
           className="photo-crop-confirm"
-          aria-label={t('confirm')}
+          data-send={send || undefined}
+          aria-label={t(send ? 'cropAndSend' : 'confirm')}
           disabled={busy || !width}
           onClick={() => void confirm()}
         >
-          <IconCheckOutline16 />
+          {send ? t('cropAndSend') : <IconCheckOutline16 />}
         </button>
       </footer>
     </dialog>

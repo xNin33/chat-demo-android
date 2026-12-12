@@ -17,7 +17,7 @@ import {
   IconStopFill16,
 } from '../base/icons.js'
 import { useIsMobile } from '../../app/viewport.js'
-import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
+import { type CropRequest, sendCroppedPhoto, sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
   addDraftFiles,
   EMPTY_DRAFT,
@@ -194,14 +194,29 @@ const Input = ({ sessionId, composerRef, messageComposer, onCloseMessageComposer
     }
   }
 
+  const cropAndSend = async (id: string, file: CropRequest) => {
+    if (voice.status !== 'idle' || selecting || !ensureApiKey()) {
+      return false
+    }
+    const sent = editing ? await edit.crop(id, file) : await sendCroppedPhoto(sessionId, id, file)
+    if (sent) {
+      setAttachmentOpen(false)
+      if (editing) {
+        close()
+      }
+    }
+    return sent
+  }
+
   const attachments = editing ? (
     <DraftAttachments
       items={edit.attachments}
+      onCrop={cropAndSend}
       retained={
         edit.files.length
           ? edit.files.map((file) => (
               <div key={file.id} className={messageStyles.retainedFile}>
-                <MessageFile file={file} onRetry={null} />
+                <MessageFile file={file} onRetry={null} onCrop={(photo) => cropAndSend(file.id, photo)} />
                 <button
                   type="button"
                   className={messageStyles.removeAttachment}
@@ -221,7 +236,7 @@ const Input = ({ sessionId, composerRef, messageComposer, onCloseMessageComposer
       onRemove={edit.removeAttachment}
     />
   ) : (
-    <DraftAttachments items={draft.attachments} onRetry={retryFile} onRemove={removeFile} />
+    <DraftAttachments onCrop={cropAndSend} items={draft.attachments} onRetry={retryFile} onRemove={removeFile} />
   )
 
   return (

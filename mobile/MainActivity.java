@@ -2,6 +2,8 @@ package io.github.xnin33.chatdemo;
 
 import android.content.ActivityNotFoundException;
 import android.net.Uri;
+import android.os.Bundle;
+import android.view.Window;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import androidx.activity.result.ActivityResultLauncher;
@@ -31,8 +33,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onCreate(Bundle state) {
+        supportRequestWindowFeature(Window.FEATURE_NO_TITLE);
+        super.onCreate(state);
+    }
+
+    @Override
     protected void load() {
+        registerPlugin(PhotoActions.class);
         super.load();
+
         getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
             @Override
             public boolean onShowFileChooser(
