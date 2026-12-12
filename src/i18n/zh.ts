@@ -52,6 +52,8 @@ export const zh = {
   downloadFile: '下载原文件',
   runCode: '运行',
   downloadCode: '下载',
+  historySearchPartial: '部分对话无法读取，搜索结果可能不完整。',
+  historySearchFailed: '无法搜索历史对话，请稍后重试。',
   historyNoHits: '没有找到匹配的消息',
   deleteSessionModalContentTitle: '永久删除对话',
   multiSelectSessions: '多选',

@@ -55,6 +55,8 @@ export const en = {
   downloadFile: 'Download original',
   runCode: 'Run',
   downloadCode: 'Download',
+  historySearchPartial: 'Some chats could not be read. Results may be incomplete.',
+  historySearchFailed: 'Could not search chat history. Please try again later.',
   historyNoHits: 'No matching messages',
   deleteSessionModalContentTitle: 'Delete chat?',
   multiSelectSessions: 'Select multiple',

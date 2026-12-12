@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useSettings } from '../../services/settings.js'
-import { buildMessageVersions, getVisibleMessages } from '../../services/chat/branches.js'
-import { loadSession } from '../../services/chat/db.js'
+import { searchSession, type Hit } from './searchSession.js'
+import { loadSession, reportStorageError } from '../../services/chat/db.js'
 import { selectSession, useChatStore } from '../../services/chat/store.js'
 import {
   IconChevronRightOutline14,
@@ -15,18 +15,6 @@ import { closeAnimatedDialog } from '../base/playExit.js'
 import { closeMobileSider } from './mobileSiderState.js'
 import { useHistorySearch } from './historySearchState.js'
 import './historySearch.css'
-
-type Hit = {
-  sessionId: string
-  messageId: string
-  title: string
-  date: number
-  before: string
-  match: string
-  after: string
-  user: boolean
-  version?: string
-}
 
 export function HistorySearch() {
   const t = useTranslate()
@@ -42,7 +30,7 @@ export function HistorySearch() {
   const origin = useHistorySearch((state) => state.origin)
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
-  const [status, setStatus] = useState<'loading' | 'done' | 'error'>('done')
+  const [status, setStatus] = useState<'loading' | 'done' | 'partial' | 'error'>('done')
   const term = query.trim().toLowerCase()
   useLayoutEffect(() => {
     if (dialog.current && !dialog.current.open) {
@@ -74,55 +62,39 @@ export function HistorySearch() {
     setStatus('loading')
     const search = async () => {
       const found: Hit[] = []
-      for (const summary of useChatStore.getState().sessions) {
-        const session =
-          useChatStore.getState().sessionCache[summary.id] ?? (await loadSession(summary.id))
-        if (cancelled) {
-          return
-        }
-        if (!session) {
-          continue
-        }
-        const versions = buildMessageVersions(session, new Map())
-        for (const message of getVisibleMessages(session).toReversed()) {
-          const text = (
-            message.role === 'user'
-              ? [message.content, ...message.files.map((file) => file.name)].join(' ')
-              : message.blocks
-                  .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-                  .join(' ')
-          ).replace(/\s+/g, ' ')
-          const index = text.toLowerCase().indexOf(term)
-          if (index < 0) {
+      const sessions = useChatStore.getState().sessions
+      let failed = 0
+      for (const summary of sessions) {
+        try {
+          const session =
+            useChatStore.getState().sessionCache[summary.id] ?? (await loadSession(summary.id))
+          if (cancelled) {
+            return
+          }
+          if (!session) {
+            failed++
             continue
           }
-          const version = versions.get(message.id)
-          found.push({
-            sessionId: session.id,
-            messageId: message.id,
-            title: summary.title,
-            date: message.createdAt,
-            before: (index > 35 ? '…' : '') + text.slice(Math.max(0, index - 35), index),
-            match: text.slice(index, index + term.length),
-            after:
-              text.slice(index + term.length, index + term.length + 90) +
-              (text.length > index + term.length + 90 ? '…' : ''),
-            user: message.role === 'user',
-            version:
-              version && version.ids.length > 1
-                ? `${version.index + 1}/${version.ids.length}`
-                : undefined,
-          })
+          for (const hit of searchSession(session, summary, term)) {
+            found.push(hit)
+          }
+        } catch (error) {
+          if (cancelled) {
+            return
+          }
+          failed++
+          reportStorageError('search session')(error)
         }
       }
       if (!cancelled) {
         setHits(found)
-        setStatus('done')
+        setStatus(!failed ? 'done' : failed === sessions.length ? 'error' : 'partial')
       }
     }
     const timer = setTimeout(
       () =>
-        void search().catch(() => {
+        void search().catch((error: unknown) => {
+          reportStorageError('search history')(error)
           if (!cancelled) {
             setStatus('error')
           }
@@ -217,11 +189,12 @@ export function HistorySearch() {
       </div>
       {term && (
         <div className="history-hits">
+          {status === 'partial' && <p role="status">{t('historySearchPartial')}</p>}
           {status === 'loading' ? (
             <div role="status" className="history-skeleton" aria-label={t('sessionLoading')} />
           ) : status === 'error' ? (
-            <p role="alert">{t('sessionLoadFailed')}</p>
-          ) : hits.length === 0 ? (
+            <p role="alert">{t('historySearchFailed')}</p>
+          ) : hits.length === 0 && status === 'done' ? (
             <p role="status">{t('historyNoHits')}</p>
           ) : (
             hits.map((hit) => (
@@ -251,9 +224,11 @@ export function HistorySearch() {
                 <span className="history-result-content">
                   <span className="history-result-title">
                     <strong>{hit.title || t('untitledChat')}</strong>
-                    <time dateTime={new Date(hit.date).toISOString()}>
-                      {formatDate.format(hit.date)}
-                    </time>
+                    {hit.date !== undefined && (
+                      <time dateTime={new Date(hit.date).toISOString()}>
+                        {formatDate.format(hit.date)}
+                      </time>
+                    )}
                   </span>
                   <span className="history-snippet">
                     {hit.version && <span className="history-version">{hit.version}</span>}
